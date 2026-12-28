@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getAuthenticatedUserId, requireClinicAccess, TenantAuthorizationError, writeAuditLog } from "@/lib/tenant-access";
-import { PERMISSIONS } from "@/lib/rbac";
+import { isBuiltinRole, PERMISSIONS } from "@/lib/rbac";
 import { isSameOrigin } from "@/lib/http-security";
 import { prisma } from "@/lib/prisma";
 
@@ -48,6 +48,12 @@ export async function POST(request: Request, context: RouteContext) {
   }
   const parsed = roleInput.safeParse(body);
   if (!parsed.success) return NextResponse.json({ error: "Invalid role details." }, { status: 400 });
+  if (isBuiltinRole(parsed.data.name)) {
+    return NextResponse.json(
+      { error: "Custom role names cannot match a built-in role." },
+      { status: 400 },
+    );
+  }
 
   try {
     await requireClinicAccess({ userId, organizationId, permission: "role:manage" });

@@ -44,6 +44,7 @@ export async function enqueueAppointmentNotices(
     };
     startsAt: Date;
     branchName: string;
+    branchTimezone?: string;
     doctorName: string;
   },
 ) {
@@ -61,6 +62,7 @@ export async function enqueueAppointmentNotices(
   const payload = {
     startsAt: input.startsAt.toISOString(),
     branchName: input.branchName,
+    branchTimezone: input.branchTimezone ?? "Asia/Kolkata",
     doctorName: input.doctorName,
   };
   for (const channel of channels) {
@@ -96,12 +98,14 @@ export async function enqueueAppointmentCancellation(
     };
     startsAt: Date;
     branchName: string;
+    branchTimezone?: string;
     doctorName: string;
   },
 ) {
   const payload = {
     startsAt: input.startsAt.toISOString(),
     branchName: input.branchName,
+    branchTimezone: input.branchTimezone ?? "Asia/Kolkata",
     doctorName: input.doctorName,
   };
   const channels: Array<{ channel: QueueInput["channel"]; recipient: string }> = [];
@@ -168,6 +172,7 @@ export async function enqueueLeaveUpdate(
     status: "APPROVED" | "REJECTED";
     startsAt: Date;
     endsAt: Date;
+    branchTimezone?: string;
   },
 ) {
   return enqueueNotification(transaction, {
@@ -179,22 +184,45 @@ export async function enqueueLeaveUpdate(
       status: input.status,
       startsAt: input.startsAt.toISOString(),
       endsAt: input.endsAt.toISOString(),
+      branchTimezone: input.branchTimezone ?? "Asia/Kolkata",
     },
   });
 }
 
-function payloadText(job: { template: string; payload: Prisma.JsonValue }) {
+function safeTimezone(candidate: unknown) {
+  if (typeof candidate === "string" && candidate.trim()) {
+    try {
+      new Intl.DateTimeFormat("en-IN", { timeZone: candidate });
+      return candidate;
+    } catch {
+      return "Asia/Kolkata";
+    }
+  }
+  return "Asia/Kolkata";
+}
+
+export function formatNotificationText(job: { template: string; payload: Prisma.JsonValue }) {
   const payload =
     job.payload && typeof job.payload === "object" && !Array.isArray(job.payload)
       ? job.payload
       : {};
+  const timeZone = safeTimezone(payload.branchTimezone);
   const branch = typeof payload.branchName === "string" ? payload.branchName : "your clinic";
   const doctor = typeof payload.doctorName === "string" ? payload.doctorName : "your doctor";
-  const time = typeof payload.startsAt === "string" ? new Date(payload.startsAt).toLocaleString("en-IN") : "";
+  const time =
+    typeof payload.startsAt === "string"
+      ? new Date(payload.startsAt).toLocaleString("en-IN", { timeZone })
+      : "";
   if (job.template === "LEAVE_UPDATE") {
     const status = payload.status === "APPROVED" ? "approved" : "rejected";
-    const startsAt = typeof payload.startsAt === "string" ? new Date(payload.startsAt).toLocaleDateString("en-IN") : "";
-    const endsAt = typeof payload.endsAt === "string" ? new Date(payload.endsAt).toLocaleDateString("en-IN") : "";
+    const startsAt =
+      typeof payload.startsAt === "string"
+        ? new Date(payload.startsAt).toLocaleDateString("en-IN", { timeZone })
+        : "";
+    const endsAt =
+      typeof payload.endsAt === "string"
+        ? new Date(payload.endsAt).toLocaleDateString("en-IN", { timeZone })
+        : "";
     return `Your leave request from ${startsAt} to ${endsAt} has been ${status}.`;
   }
   if (job.template === "APPOINTMENT_CANCELLED") {
@@ -217,7 +245,7 @@ export async function deliverNotification(job: {
   template: string;
   payload: Prisma.JsonValue;
 }) {
-  const text = payloadText(job);
+  const text = formatNotificationText(job);
   if (job.channel === "EMAIL") {
     const subject = job.template === "PAYMENT_RECEIPT"
       ? "Clinic payment receipt"

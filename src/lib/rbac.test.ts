@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canAccessBranch, hasPermission } from "./rbac";
+import { canAccessBranch, hasPermission, isBuiltinRole } from "./rbac";
 
 describe("role permissions", () => {
   it("keeps clinical access out of the default accountant role", () => {
@@ -22,5 +22,11 @@ describe("role permissions", () => {
     expect(hasPermission("ACCOUNTANT", "payment:refund")).toBe(true);
     expect(hasPermission("ACCOUNTANT", "payment:refund:approve")).toBe(false);
     expect(hasPermission("OWNER", "payment:refund:approve")).toBe(true);
+  });
+
+  it("detects built-in role collisions case-insensitively", () => {
+    expect(isBuiltinRole("doctor")).toBe(true);
+    expect(isBuiltinRole("OWNER")).toBe(true);
+    expect(isBuiltinRole("NURSE_LEAD")).toBe(false);
   });
 });

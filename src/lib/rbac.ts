@@ -89,6 +89,12 @@ const rolePermissions: Record<string, Permission[]> = {
   ],
 };
 
+export const BUILTIN_ROLES = Object.keys(rolePermissions);
+
+export function isBuiltinRole(role: string) {
+  return BUILTIN_ROLES.includes(role.trim().toUpperCase());
+}
+
 export function hasPermission(
   role: string,
   permission: Permission,

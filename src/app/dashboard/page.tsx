@@ -1,20 +1,26 @@
+import Link from "next/link";
 import { redirect } from "next/navigation";
+import { BranchSwitcher } from "@/components/branch-switcher";
 import { ClinicWorkspace } from "@/components/clinic-workspace";
 import { OnboardingForm } from "@/components/onboarding-form";
 import { SignOutButton } from "@/components/sign-out-button";
+import { BuildingIcon, NavIcon, PlusIcon } from "@/components/workspace/icons";
+import { UserAvatar } from "@/components/workspace/user-avatar";
+import { canAccessBranch } from "@/lib/rbac";
 import { getCurrentUser, getOrganizationMemberships } from "@/lib/tenant";
 
 const navigation = [
-  ["⌂", "Overview", "overview"],
-  ["♧", "Patients", "patients"],
-  ["◷", "Appointments", "appointments"],
-  ["✚", "Consultations", "consultations"],
-  ["▤", "Billing", "billing"],
-  ["◫", "Documents", "documents"],
-  ["◷", "Attendance & leave", "attendance"],
-  ["⚙", "Subscription", "subscription"],
-  ["◫", "Team", "team"],
-];
+  ["Overview", "overview"],
+  ["Patients", "patients"],
+  ["Appointments", "appointments"],
+  ["Consultations", "consultations"],
+  ["Billing", "billing"],
+  ["Documents", "documents"],
+  ["Attendance & leave", "attendance"],
+  ["Subscription", "subscription"],
+  ["Team", "team"],
+] as const;
+
 const sectionRoles: Record<string, string[]> = {
   overview: ["OWNER", "ORG_ADMIN", "BRANCH_MANAGER", "DOCTOR", "RECEPTIONIST", "ACCOUNTANT"],
   patients: ["OWNER", "ORG_ADMIN", "BRANCH_MANAGER", "DOCTOR", "RECEPTIONIST"],
@@ -30,7 +36,7 @@ const sectionRoles: Record<string, string[]> = {
 export default async function DashboardPage({
   searchParams,
 }: {
-  searchParams: Promise<{ section?: string }>;
+  searchParams: Promise<{ section?: string; branchId?: string }>;
 }) {
   const user = await getCurrentUser();
   if (!user) redirect("/login");
@@ -40,73 +46,104 @@ export default async function DashboardPage({
 
   if (!membership) {
     return (
-      <main className="dashboard">
-        <div className="onboarding-wrap">
-          <p className="eyebrow">ClinicOS setup</p>
-          <h1>Set up your clinic</h1>
-          <p>
-            Create your organization and first branch. Your account will be assigned
-            the organization owner role.
-          </p>
-          <OnboardingForm />
-        </div>
+      <main className="onboarding-wrap">
+        <p className="eyebrow">ClinicOS setup</p>
+        <h1>Set up your clinic</h1>
+        <p>
+          Create your organization and first branch. Your account will be assigned
+          the organization owner role.
+        </p>
+        <OnboardingForm />
       </main>
     );
   }
 
-  const visibleNavigation = navigation.filter(([, , key]) => sectionRoles[key]?.includes(membership.role));
-  const section = visibleNavigation.find(([, , key]) => key === params.section)?.[2] ?? "overview";
-  const branch = membership.organization.branches[0];
-  const initial = user.name.trim().charAt(0).toUpperCase() || "C";
+  const visibleNavigation = navigation.filter(([, key]) => sectionRoles[key]?.includes(membership.role));
+  const section = visibleNavigation.find(([, key]) => key === params.section)?.[1] ?? "overview";
+  const assignedBranchIds = membership.branchAccess.map((entry) => entry.branchId);
+  const accessibleBranches = membership.organization.branches.filter((candidate) =>
+    canAccessBranch(membership.role, candidate.id, assignedBranchIds),
+  );
+  const branch =
+    accessibleBranches.find((candidate) => candidate.id === params.branchId) ??
+    accessibleBranches[0];
+  const branchQuery = branch ? `&branchId=${encodeURIComponent(branch.id)}` : "";
 
   return (
-    <main className="dashboard">
+    <div className="dashboard">
       <aside className="sidebar">
-        <a href="/dashboard" className="brand">
-          <span className="brand-mark">+</span>
-          <span>ClinicOS</span>
-        </a>
+        <div className="sidebar-header">
+          <Link
+            href={branch ? `/dashboard?branchId=${encodeURIComponent(branch.id)}` : "/dashboard"}
+            className="brand"
+          >
+            <span className="brand-mark">
+              <PlusIcon />
+            </span>
+            <span>ClinicOS</span>
+          </Link>
+        </div>
         <p className="nav-label">Workspace</p>
         <nav className="nav-list" aria-label="Main navigation">
-          {visibleNavigation.map(([icon, label, key]) => (
-            <a
-              className={`nav-item${key === section ? " active" : ""}`}
-              href={`/dashboard?section=${key}`}
-              key={label}
-            >
-              <span className="nav-icon" aria-hidden="true">{icon}</span>
-              {label}
-            </a>
-          ))}
+          {visibleNavigation.map(([label, key]) => {
+            const isActive = key === section;
+            return (
+              <Link
+                className={`nav-item${isActive ? " active" : ""}`}
+                href={`/dashboard?section=${key}${branchQuery}`}
+                aria-current={isActive ? "page" : undefined}
+                key={key}
+              >
+                <span className="nav-icon">
+                  <NavIcon name={key} />
+                </span>
+                <span>{label}</span>
+              </Link>
+            );
+          })}
         </nav>
         <div className="sidebar-bottom">
-          <strong>{membership.organization.name}</strong>
-          <br />
-          <small>{membership.role.replace("_", " ").toLowerCase()}</small>
+          <div className="sidebar-org-card">
+            <span className="sidebar-org-badge" aria-hidden="true">
+              <BuildingIcon />
+            </span>
+            <div className="sidebar-org-meta">
+              <strong title={membership.organization.name}>{membership.organization.name}</strong>
+              <small>{membership.role.replaceAll("_", " ").toLowerCase()}</small>
+            </div>
+          </div>
         </div>
       </aside>
-      <section className="workspace">
+      <div className="workspace">
         <header className="topbar">
-          <span className="branch-picker">
-            <span aria-hidden="true">⌖</span>
-            {branch?.name ?? "Select a branch"}
-          </span>
-          <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-            <span style={{ color: "var(--muted)", fontSize: 12 }}>{user.name}</span>
-            <span className="avatar" aria-label={user.name}>{initial}</span>
+          <BranchSwitcher
+            branches={accessibleBranches.map((candidate) => ({
+              id: candidate.id,
+              name: candidate.name,
+            }))}
+            selectedBranchId={branch?.id ?? ""}
+            section={section}
+          />
+          <div className="topbar-right">
+            <div className="topbar-user">
+              <UserAvatar name={user.name} />
+              <span className="topbar-user-name">{user.name}</span>
+            </div>
             <SignOutButton />
           </div>
         </header>
-        <ClinicWorkspace
-          organizationId={membership.organizationId}
-          branchId={branch?.id ?? ""}
-          branchName={branch?.name ?? "No branch"}
-          timezone={branch?.timezone ?? "Asia/Kolkata"}
-          userName={user.name}
-          role={membership.role}
-          section={section}
-        />
-      </section>
-    </main>
+        <main>
+          <ClinicWorkspace
+            organizationId={membership.organizationId}
+            branchId={branch?.id ?? ""}
+            branchName={branch?.name ?? "No branch"}
+            timezone={branch?.timezone ?? "Asia/Kolkata"}
+            userName={user.name}
+            role={membership.role}
+            section={section}
+          />
+        </main>
+      </div>
+    </div>
   );
 }

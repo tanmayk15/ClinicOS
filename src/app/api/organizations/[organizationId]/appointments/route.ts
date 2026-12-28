@@ -224,6 +224,7 @@ export async function POST(request: Request, context: RouteContext) {
           patient,
           startsAt,
           branchName: branch.name,
+          branchTimezone: branch.timezone,
           doctorName: doctor.name,
         });
         return created;

@@ -13,6 +13,7 @@ model User {
   email         String       @unique
   emailVerified Boolean      @default(false)
   image         String?
+  platformRole  String?
   createdAt     DateTime     @default(now())
   updatedAt     DateTime     @updatedAt
   sessions      Session[]
@@ -86,11 +87,13 @@ model Organization {
   patients          Patient[]
   appointments      Appointment[]
   consultations     Consultation[]
+  consultationTemplates ConsultationTemplate[]
   invoices          Invoice[]
   documents         MedicalDocument[]
   attendance        AttendanceRecord[]
   attendanceDevices AttendanceDevice[]
   leaveRequests     LeaveRequest[]
+  invitations       StaffInvitation[]
   subscription      OrganizationSubscription?
   auditLogs         AuditLog[]
   notificationJobs  NotificationJob[]
@@ -134,6 +137,7 @@ model Branch {
   attendance        AttendanceRecord[]
   attendanceDevices AttendanceDevice[]
   leaveRequests     LeaveRequest[]
+  invitations       StaffInvitation[]
 
   @@unique([organizationId, name])
   @@index([organizationId])
@@ -350,6 +354,7 @@ model Consultation {
   patientId      String
   doctorId       String
   appointmentId  String?                 @unique
+  templateId     String?
   status         String                  @default("DRAFT")
   symptoms       String?
   diagnosis      String?
@@ -365,12 +370,30 @@ model Consultation {
   patient        Patient                 @relation(fields: [patientId], references: [id], onDelete: Restrict)
   doctor         DoctorProfile           @relation(fields: [doctorId], references: [id], onDelete: Restrict)
   appointment    Appointment?            @relation(fields: [appointmentId], references: [id], onDelete: Restrict)
+  template       ConsultationTemplate?   @relation(fields: [templateId], references: [id], onDelete: SetNull)
   amendments     ConsultationAmendment[]
   prescriptions  Prescription[]
   documents      MedicalDocument[]
 
   @@index([organizationId, patientId, createdAt])
+  @@index([organizationId, followUpAt])
   @@index([doctorId, createdAt])
+}
+
+model ConsultationTemplate {
+  id             String         @id @default(cuid())
+  organizationId String
+  specialty      String
+  name           String
+  fields         Json
+  active         Boolean        @default(true)
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+  organization   Organization   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  consultations  Consultation[]
+
+  @@unique([organizationId, name])
+  @@index([organizationId, specialty, active])
 }
 
 model ConsultationAmendment {
@@ -625,6 +648,25 @@ model LeaveRequest {
   @@index([staffId, startsAt])
 }
 
+model StaffInvitation {
+  id             String       @id @default(cuid())
+  organizationId String
+  branchId       String
+  email          String
+  role           String
+  roleId         String?
+  tokenHash      String       @unique
+  invitedById    String
+  expiresAt      DateTime
+  acceptedAt     DateTime?
+  createdAt      DateTime     @default(now())
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  branch         Branch       @relation(fields: [branchId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId, email])
+  @@index([expiresAt])
+}
+
 model SubscriptionPlan {
   id            String                     @id @default(cuid())
   name          String                     @unique
@@ -687,4 +729,18 @@ model SubscriptionWebhookEvent {
   processedAt DateTime @default(now())
 
   @@unique([provider, eventId])
+}
+
+model OtpChallenge {
+  id         String    @id @default(cuid())
+  mobile     String
+  purpose    String    @default("PUBLIC_BOOKING")
+  codeHash   String
+  attempts   Int       @default(0)
+  expiresAt  DateTime
+  consumedAt DateTime?
+  createdAt  DateTime  @default(now())
+
+  @@index([mobile, purpose, createdAt])
+  @@index([expiresAt])
 }

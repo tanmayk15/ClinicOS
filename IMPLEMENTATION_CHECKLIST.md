@@ -42,19 +42,15 @@ it has been exercised against a live database or production provider.
 
 ## Remaining MVP work
 
-- [ ] Public appointment booking, verified mobile OTP, patient self-service,
-  cancellations/rescheduling, and end-to-end booking tests.
-- [ ] Add configurable consultation templates and follow-up workflows; enforce
-  the PRD's clinical-access/consent policy across branches.
-- [ ] Full multi-branch selection and organization/branch reporting dashboards.
-- [ ] Attendance device adapter/ingestion, operational reporting, and complete
-  staff lifecycle/invitation management.
-- [ ] SaaS plan administration, subscription invoicing/payment/webhook flow,
-  platform super-admin, and the PRD's final plan/expiry/pricing policy.
-- [ ] Production observability, backup/restore runbooks, retention controls,
-  and performance/load validation.
-- [ ] Add PostgreSQL-backed integration tests and exercise migration plus
-  end-to-end workflows against a running PostgreSQL instance.
+- [x] Backend hardening: branch timezone in notifications, `Serializable` refund webhook guards, worker retry cap (`attempts < 5`), built-in role collision guard.
+- [x] Refactored workspace UI into feature panels (`src/components/workspace/`) and added shared API handler helper (`src/lib/api-handler.ts`).
+- [x] Multi-branch selector (`?branchId=`) and role-scoped reporting overview API (`/api/organizations/[organizationId]/reports/overview`).
+- [x] Consultation specialty templates, follow-up tracking API/UI, and audited cross-branch clinical access helper (`src/modules/patients/access.ts`).
+- [x] Attendance device registration/rotation + idempotent webhook ingestion (`/api/webhooks/attendance/[deviceId]`) and staff invitations (`/api/invitations/accept`).
+- [x] Public appointment booking portal (`/book/[slug]`), mobile OTP verification, and self-service cancellation (`/book/[slug]/manage`).
+- [x] SaaS super-admin console (`/platform`), plan CRUD APIs, subscription checkout/webhook (`/api/webhooks/razorpay-subscription`), and trial/grace/read-only expiry enforcement.
+- [x] Development seed script (`prisma/seed.ts`), PostgreSQL-backed integration tests (`src/tests/integration/postgres.integration.test.ts`), and operational runbook (`docs/operations.md`).
+- [ ] Configure live production providers (SMTP, SMS/WhatsApp, S3, malware scanner, Razorpay) and complete legal/privacy review and load testing before launch.
 
 ## Provider and deployment setup
 

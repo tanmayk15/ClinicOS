@@ -28,7 +28,10 @@ export async function PATCH(request: Request, context: RouteContext) {
   try {
     const leave = await prisma.leaveRequest.findFirst({
       where: { id: requestId, organizationId },
-      include: { staff: { select: { userId: true, email: true, branchId: true } } },
+      include: {
+        staff: { select: { userId: true, email: true, branchId: true } },
+        branch: { select: { timezone: true } },
+      },
     });
     if (!leave) return NextResponse.json({ error: "Leave request not found." }, { status: 404 });
     await requireClinicAccess({
@@ -107,6 +110,7 @@ export async function PATCH(request: Request, context: RouteContext) {
             status: parsed.data.status,
             startsAt: leave.startsAt,
             endsAt: leave.endsAt,
+            branchTimezone: leave.branch.timezone,
           });
         }
         return transaction.leaveRequest.findUniqueOrThrow({ where: { id: leave.id } });

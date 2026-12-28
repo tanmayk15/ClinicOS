@@ -168,42 +168,48 @@ export async function POST(request: Request) {
       if (refundEntity.amount !== undefined && refundEntity.amount !== toMinorUnits(refund.amount.toNumber())) {
         return NextResponse.json({ error: "Refund amount does not match the recorded request." }, { status: 400 });
       }
-      await prisma.$transaction(async (transaction) => {
-        await transaction.paymentWebhookEvent.create({
-          data: { provider: "RAZORPAY", eventId },
-        });
-        const nextStatus = event === "refund.processed" ? "REFUNDED" : "PENDING";
-        await transaction.refund.update({
-          where: { id: refund.id },
-          data: { status: nextStatus },
-        });
-        if (nextStatus === "REFUNDED") {
-          const [refunded, paid] = await Promise.all([
-            transaction.refund.aggregate({
-              where: { invoiceId: refund.invoiceId, status: "REFUNDED" },
-              _sum: { amount: true },
-            }),
-            transaction.payment.aggregate({
-              where: { invoiceId: refund.invoiceId, status: "COMPLETED" },
-              _sum: { amount: true },
-            }),
-          ]);
-          const refundedPaise = toMinorUnits(refunded._sum.amount?.toNumber() ?? 0);
-          const paidPaise = toMinorUnits(paid._sum.amount?.toNumber() ?? 0);
-          await transaction.invoice.update({
-            where: { id: refund.invoiceId },
-            data: { status: refundedPaise >= paidPaise ? "REFUNDED" : "PARTIALLY_REFUNDED" },
+      await prisma.$transaction(
+        async (transaction) => {
+          await transaction.paymentWebhookEvent.create({
+            data: { provider: "RAZORPAY", eventId },
           });
-        }
-        await writeAuditLog(transaction, {
-          organizationId: refund.invoice.organizationId,
-          actorId: "SYSTEM:RAZORPAY",
-          action: nextStatus === "REFUNDED" ? "refund.processed" : "refund.failed",
-          entityType: "refund",
-          entityId: refund.id,
-          metadata: { providerRefundId: refundEntity.id },
-        });
-      });
+          const nextStatus = event === "refund.processed" ? "REFUNDED" : "FAILED";
+          const updated = await transaction.refund.updateMany({
+            where: { id: refund.id, status: { not: "REFUNDED" } },
+            data: { status: nextStatus },
+          });
+          if (updated.count === 0) return;
+          if (nextStatus === "REFUNDED") {
+            const [refunded, paid] = await Promise.all([
+              transaction.refund.aggregate({
+                where: { invoiceId: refund.invoiceId, status: "REFUNDED" },
+                _sum: { amount: true },
+              }),
+              transaction.payment.aggregate({
+                where: { invoiceId: refund.invoiceId, status: "COMPLETED" },
+                _sum: { amount: true },
+              }),
+            ]);
+            const refundedPaise = toMinorUnits(refunded._sum.amount?.toNumber() ?? 0);
+            const paidPaise = toMinorUnits(paid._sum.amount?.toNumber() ?? 0);
+            if (paidPaise > 0) {
+              await transaction.invoice.update({
+                where: { id: refund.invoiceId },
+                data: { status: refundedPaise >= paidPaise ? "REFUNDED" : "PARTIALLY_REFUNDED" },
+              });
+            }
+          }
+          await writeAuditLog(transaction, {
+            organizationId: refund.invoice.organizationId,
+            actorId: "SYSTEM:RAZORPAY",
+            action: nextStatus === "REFUNDED" ? "refund.processed" : "refund.failed",
+            entityType: "refund",
+            entityId: refund.id,
+            metadata: { providerRefundId: refundEntity.id },
+          });
+        },
+        { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+      );
       return NextResponse.json({ received: true });
     }
 

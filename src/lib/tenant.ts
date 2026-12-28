@@ -18,6 +18,7 @@ export async function getOrganizationMemberships(userId: string) {
   return prisma.membership.findMany({
     where: { userId },
     include: {
+      branchAccess: { select: { branchId: true } },
       organization: {
         include: { branches: { orderBy: { createdAt: "asc" } } },
       },

@@ -32,6 +32,7 @@ export async function POST(request: Request) {
       SELECT "id", "channel", "recipient", "template", "payload", "attempts"
       FROM "NotificationJob"
       WHERE ("status" = 'QUEUED' OR "status" = 'PROCESSING')
+        AND "attempts" < 5
         AND "nextAttemptAt" <= NOW()
       ORDER BY "nextAttemptAt" ASC
       FOR UPDATE SKIP LOCKED

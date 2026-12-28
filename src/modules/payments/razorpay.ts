@@ -33,6 +33,7 @@ export async function createRazorpayOrder(input: {
   receipt: string;
   amountPaise: number;
   idempotencyKey: string;
+  notes?: Record<string, string>;
 }) {
   const { keyId, keySecret } = credentials();
   const response = await fetch("https://api.razorpay.com/v1/orders", {
@@ -46,7 +47,7 @@ export async function createRazorpayOrder(input: {
       amount: input.amountPaise,
       currency: "INR",
       receipt: input.receipt,
-      notes: { clinicOSReference: input.idempotencyKey },
+      notes: { clinicOSReference: input.idempotencyKey, ...input.notes },
     }),
     signal: AbortSignal.timeout(15_000),
   });

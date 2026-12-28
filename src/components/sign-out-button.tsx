@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { authClient } from "@/lib/auth-client";
+import { LogoutIcon } from "@/components/workspace/icons";
 
 export function SignOutButton() {
   const router = useRouter();
@@ -25,8 +26,14 @@ export function SignOutButton() {
   }
 
   return (
-    <button className="signout" onClick={signOut} aria-label={error ? "Sign out failed" : "Sign out"}>
-      {error ? "Try again" : "Sign out"}
+    <button
+      type="button"
+      className="signout"
+      onClick={signOut}
+      aria-label={error ? "Sign out failed, try again" : "Sign out"}
+    >
+      <LogoutIcon />
+      <span>{error ? "Retry" : "Sign out"}</span>
     </button>
   );
 }

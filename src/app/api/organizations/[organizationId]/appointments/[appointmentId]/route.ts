@@ -59,7 +59,7 @@ export async function PATCH(request: Request, context: RouteContext) {
           },
         },
         doctor: { select: { name: true } },
-        branch: { select: { name: true } },
+        branch: { select: { name: true, timezone: true } },
       },
     });
     if (!appointment) return NextResponse.json({ error: "Appointment not found." }, { status: 404 });
@@ -103,6 +103,7 @@ export async function PATCH(request: Request, context: RouteContext) {
           patient: appointment.patient,
           startsAt: appointment.startsAt,
           branchName: appointment.branch.name,
+          branchTimezone: appointment.branch.timezone,
           doctorName: appointment.doctor.name,
         });
       }

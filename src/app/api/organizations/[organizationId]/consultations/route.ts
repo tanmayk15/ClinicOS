@@ -3,12 +3,14 @@ import { z } from "zod";
 import { getAuthenticatedUserId, requireClinicAccess, TenantAuthorizationError, writeAuditLog } from "@/lib/tenant-access";
 import { isSameOrigin } from "@/lib/http-security";
 import { prisma } from "@/lib/prisma";
+import { assertPatientClinicalBranchAccess } from "@/modules/patients/access";
 
 const consultationInput = z.object({
   branchId: z.string().min(1),
   patientId: z.string().min(1),
   doctorId: z.string().min(1),
   appointmentId: z.string().optional(),
+  templateId: z.string().optional(),
   symptoms: z.string().max(5000).optional(),
   diagnosis: z.string().max(5000).optional(),
   vitals: z.record(z.string(), z.union([z.string().max(100), z.number()])).optional(),
@@ -33,6 +35,18 @@ export async function GET(request: Request, context: RouteContext) {
       permission: "clinical:read",
       branchId,
     });
+    if (patientId && branchId) {
+      await prisma.$transaction((transaction) =>
+        assertPatientClinicalBranchAccess(transaction, {
+          organizationId,
+          patientId,
+          branchId,
+          actorId: userId,
+          role: access.role,
+          entityType: "consultation",
+        }),
+      );
+    }
     const consultations = await prisma.consultation.findMany({
       where: {
         organizationId,
@@ -127,6 +141,20 @@ export async function POST(request: Request, context: RouteContext) {
       return NextResponse.json({ error: "A consultation already exists for this appointment." }, { status: 409 });
     }
 
+    const templateId =
+      input.templateId && !input.templateId.startsWith("default-")
+        ? input.templateId
+        : null;
+    if (templateId) {
+      const template = await prisma.consultationTemplate.findFirst({
+        where: { id: templateId, organizationId, active: true },
+        select: { id: true },
+      });
+      if (!template) {
+        return NextResponse.json({ error: "Consultation template not found." }, { status: 404 });
+      }
+    }
+
     const consultation = await prisma.$transaction(async (transaction) => {
       const created = await transaction.consultation.create({
         data: {
@@ -135,6 +163,7 @@ export async function POST(request: Request, context: RouteContext) {
           patientId: input.patientId,
           doctorId: input.doctorId,
           appointmentId: input.appointmentId ?? null,
+          templateId,
           symptoms: input.symptoms || null,
           diagnosis: input.diagnosis || null,
           vitals: input.vitals,
